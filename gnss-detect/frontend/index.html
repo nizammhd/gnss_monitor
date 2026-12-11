@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GNSS Spoofing & Jamming Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{color-scheme:dark;--bg:#07111f;--surface:#0d1a2b;--surface-raised:#122238;--line:#22354d;--text:#e8f0fb;--muted:#91a4bc;--cyan:#4cc9f0;--green:#38d996;--amber:#f8bf59;--red:#ff667a;--purple:#c084fc;--orange:#fb9b57}
+  *{box-sizing:border-box}
+  body{margin:0;min-width:320px;font-family:"Aptos","Segoe UI Variable","Segoe UI",Arial,sans-serif;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;background:radial-gradient(ellipse at 60% -20%,#193452 0,transparent 46%),var(--bg);color:var(--text)}
+  .app-shell{min-height:100vh;display:flex;flex-direction:column}
+  .topbar{position:sticky;top:0;z-index:500;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 30px;border-bottom:1px solid rgba(145,164,188,.16);background:rgba(7,17,31,.91);backdrop-filter:blur(18px)}
+  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .brand-mark{width:42px;height:42px;flex:none;border-radius:13px;background:linear-gradient(145deg,#38bdf8,#2563eb);display:grid;place-items:center;font-size:20px;font-weight:900;color:white;box-shadow:0 8px 24px #0ea5e944}
+  .eyebrow{font-size:10px;letter-spacing:.14em;color:var(--cyan);font-weight:700;text-transform:uppercase}
+  h1,h2,h3{font-family:inherit}
+  h2{margin:4px 0 0;font-size:17px;font-weight:650;letter-spacing:-.015em;line-height:1.35}
+  .topbar-right{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+  .pill{padding:7px 11px;border-radius:999px;border:1px solid var(--line);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .pill.live{background:#123528;color:#8ef0c2;border-color:#286448}
+  .pill.live:before{content:"";display:inline-block;width:7px;height:7px;margin:0 7px 1px 0;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  .pill.meta{background:#10263b;color:#9be5fb;border-color:#214d6b}
+  .main-grid{display:grid;grid-template-columns:226px minmax(0,1fr);min-height:0;flex:1}
+  .sidebar{padding:25px 15px;border-right:1px solid rgba(145,164,188,.13);background:rgba(9,21,36,.72)}
+  .sidebar:before{content:"WORKSPACE";display:block;margin:0 12px 13px;color:#637890;font-size:10px;font-weight:800;letter-spacing:.16em}
+  .sidebar .tabs{display:flex;flex-direction:column;gap:6px}
+  .tabs button{display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;text-align:left;font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;transition:background .18s ease,border-color .18s ease,color .18s ease}
+  .tabs button:before{content:"";width:7px;height:7px;border:1.5px solid #71869f;border-radius:2px;transform:rotate(45deg);transition:all .18s ease}
+  .tabs button:hover{background:#13253a;color:var(--text)}
+  .tabs button.on{background:linear-gradient(100deg,#123650,#10253a);color:#eafaff;border-color:#245372;box-shadow:inset 3px 0 #38bdf8}
+  .tabs button.on:before{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px #38bdf880}
+  .main-panel{width:100%;max-width:1600px;margin:0 auto;padding:27px 30px 36px;display:flex;flex-direction:column;gap:20px}
+  .workspace-heading{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(250px,1fr) 200px auto;align-items:center;gap:18px;min-height:190px;padding:22px 26px;border:1px solid #264865;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at 70% 50%,#143b5b 0,transparent 38%),linear-gradient(120deg,#10263e,#0b192c 70%);box-shadow:0 20px 55px #00000030}
+  .workspace-heading:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.24;background-image:linear-gradient(#65bfe60c 1px,transparent 1px),linear-gradient(90deg,#65bfe60c 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(90deg,transparent 10%,#000 100%)}
+  .hero-copy{position:relative;z-index:2}
+  .workspace-heading .kicker{color:var(--cyan);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  .workspace-heading h1{max-width:520px;margin:8px 0 0;font-size:clamp(25px,3vw,38px);font-weight:650;line-height:1.18;letter-spacing:-.035em}
+  .workspace-heading p{max-width:480px;margin:10px 0 0;color:#a8bbcf;font-size:13px;line-height:1.55}
+  .workspace-actions{position:relative;z-index:2;display:flex;align-items:flex-end;flex-direction:column;gap:11px}
+  .orbit-visual{position:relative;width:200px;height:156px;justify-self:center;perspective:700px;filter:drop-shadow(0 0 24px #31c9fc25);transform:scale(.88)}
+  .orbit-visual:before{content:"";position:absolute;left:40px;right:40px;bottom:15px;height:20px;border-radius:50%;background:#21b6f533;filter:blur(16px)}
+  .orbit-globe{position:absolute;left:67px;top:37px;width:86px;height:86px;border:1px solid #62d6ff99;border-radius:50%;background:radial-gradient(ellipse at 31% 29%,#8df1ff 0,#299ac6 12%,#11527b 38%,#09233e 71%,#06172c 100%);box-shadow:inset -12px -8px 20px #02081799,inset 8px 5px 18px #70e7ff66,0 0 28px #31c9fc55;transform:translateZ(18px);overflow:hidden}
+  .orbit-globe:before{content:"";position:absolute;inset:-10%;border-radius:50%;opacity:.48;background:radial-gradient(ellipse at 30% 39%,#8bdfb5 0 8%,transparent 9%),radial-gradient(ellipse at 56% 30%,#58bd98 0 11%,transparent 12%),radial-gradient(ellipse at 62% 61%,#7ed8a7 0 14%,transparent 15%),radial-gradient(ellipse at 27% 68%,#56b796 0 7%,transparent 8%);filter:blur(1px)}
+  .orbit-ring{position:absolute;left:22px;top:20px;width:176px;height:112px;border:1px solid #6adfff8c;border-radius:50%;transform:rotateX(68deg) rotateZ(-24deg);transform-style:preserve-3d}
+  .orbit-ring:after{content:"";position:absolute;inset:9px;border:1px dashed #6adfff38;border-radius:50%}
+  .orbit-ring.ring-two{left:34px;top:4px;width:152px;height:148px;border-color:#bb91ff75;transform:rotateX(70deg) rotateZ(52deg);animation:orbit-turn 20s linear infinite}
+  .orbit-ring.ring-three{left:43px;top:14px;width:134px;height:128px;border-color:#45d5bb55;transform:rotateX(72deg) rotateZ(-67deg);animation:orbit-turn-reverse 25s linear infinite}
+  .orbit-satellite{position:absolute;z-index:3;top:34px;left:39px;width:12px;height:12px;border:2px solid #e8fbff;border-radius:3px;background:#48d9ff;box-shadow:0 0 13px #47d9ff;transform:rotate(45deg);animation:satellite-drift 8s ease-in-out infinite}
+  .orbit-satellite.sat-two{top:128px;left:171px;width:8px;height:8px;border-color:#e8d6ff;background:#b98cff;box-shadow:0 0 12px #b98cff;animation-delay:-3.5s}
+  .orbit-label{position:absolute;z-index:4;color:#9ac8de;font-size:8px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+  .orbit-label.label-top{top:4px;left:50%;transform:translateX(-50%)}
+  .orbit-label.label-bottom{bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap}
+  @keyframes orbit-turn{to{transform:rotateX(70deg) rotateZ(412deg)}}
+  @keyframes orbit-turn-reverse{to{transform:rotateX(72deg) rotateZ(-427deg)}}
+  @keyframes satellite-drift{0%,100%{translate:0 0}50%{translate:9px -6px}}
+  .playback-clock{color:#a7bfd4;font-size:12px;font-variant-numeric:tabular-nums}
+  .playback-button{padding:9px 13px;border:1px solid #28644e;border-radius:9px;background:#123528;color:#adf0d2;font:inherit;font-size:12px;font-weight:750;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+  .playback-button:hover{background:#194735;border-color:#38d996}
+  .playback-button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .status-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+  .status-card{position:relative;overflow:hidden;min-height:112px;padding:17px 18px;border:1px solid rgba(145,164,188,.17);border-radius:14px;background:linear-gradient(145deg,rgba(18,34,56,.96),rgba(12,25,42,.96));box-shadow:0 8px 24px #00000014}
+  .status-card:after{content:"";position:absolute;top:0;right:0;width:54px;height:54px;border-radius:0 0 0 54px;background:rgba(76,201,240,.045)}
+  .status-card label{display:block;color:#9aacc2;font-size:10px;text-transform:uppercase;letter-spacing:.09em;font-weight:650}
+  .status-card strong{display:block;margin-top:12px;font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+  .status-card .sub{margin-top:8px;color:#91a4bc;font-size:11px}
+  .status-card.trust-card{border-color:#25617d;background:linear-gradient(125deg,#10334a,#102238 68%);box-shadow:inset 0 1px #47c9ef33,0 10px 28px #00000020}
+  .status-card.trust-card label{color:#8adff6}
+  .status-card.trust-card strong{margin-top:9px;font-size:36px;color:#38d996;font-weight:700}
+  .status-card.trust-card .sub{font-size:12px}
+  .trust-meter{height:6px;margin-top:12px;border-radius:99px;background:#263a4d;overflow:hidden}
+  .trust-meter span{display:block;width:0;height:100%;border-radius:inherit;background:#38d996;transition:width .18s ease,background .18s ease}
+  .trust-readout{display:flex;align-items:baseline;gap:7px}
+  .trust-readout .unit{color:#aac0d7;font-size:13px;font-weight:650;letter-spacing:0}
+  #alertCount{color:var(--amber)}
+  #thresholdValue{color:#8bdff4}
+  #statusValue{color:var(--green)}
+  #statusValue.alert{color:var(--red)}
+  #stat{font-size:11px;color:var(--muted);font-weight:600}
+  .panel{display:none;padding:0}
+  .panel.on{display:block}
+  .panel-card{padding:18px;border:1px solid rgba(145,164,188,.16);border-radius:17px;background:linear-gradient(145deg,rgba(15,29,47,.97),rgba(11,23,39,.97));box-shadow:0 16px 40px #00000024}
+  .panel-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:1px 1px 14px}
+  .panel-title h3{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
+  .panel-title span{color:var(--muted);font-size:11px}
+  .note{border:1px solid #76562b;background:linear-gradient(90deg,#332618,#211d1a);padding:11px 14px;border-radius:10px;color:#f4cd89;font-size:12px;line-height:1.6;margin-bottom:13px}
+  .alerts{margin-bottom:13px}
+  .alerts .bad{background:linear-gradient(100deg,#371c2a,#241a27);border:1px solid #71364b;border-left:3px solid var(--red);padding:12px 14px;border-radius:10px;color:#ffd2da;font-size:12px;line-height:1.8}
+  .alerts .ok{background:#122b27;border:1px solid #28644e;border-left:3px solid var(--green);padding:12px 14px;border-radius:10px;color:#adf0d2;font-size:12px}
+  #map{height:min(62vh,680px);min-height:380px;border-radius:12px;overflow:hidden;border:1px solid #2b3c50}
+  .box{height:32vh;min-height:250px;margin-bottom:14px;padding:7px;border-radius:12px;overflow:hidden;border:1px solid rgba(145,164,188,.16);background:#0b1727}
+  .box:last-child{margin-bottom:0}
+  .box canvas{display:block;width:100%!important;height:100%!important}
+  .metric-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+  .metric-summary article,.metric-block{padding:15px;border:1px solid rgba(145,164,188,.16);border-radius:12px;background:#0b1727}
+  .metric-summary label{display:block;color:#9aacc2;font-size:10px;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+  .metric-summary strong{display:block;margin-top:8px;color:#7fe0fa;font-size:24px;font-variant-numeric:tabular-nums}
+  .metric-summary small{display:block;margin-top:5px;color:var(--muted);font-size:11px}
+  .metric-block{margin-top:14px;overflow-x:auto}
+  .metric-block h4{margin:0 0 11px;font-size:13px;font-weight:650}
+  .metric-table{width:100%;border-collapse:collapse;min-width:650px;font-size:12px}
+  .metric-table th,.metric-table td{padding:10px 12px;border-bottom:1px solid rgba(145,164,188,.12);text-align:right;white-space:nowrap}
+  .metric-table th{color:#91a4bc;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+  .metric-table th:first-child,.metric-table td:first-child{text-align:left}
+  .metric-table tbody tr:last-child td{border-bottom:0}
+  .metric-table tbody tr:hover{background:#ffffff08}
+  .metric-footnote{margin:12px 2px 0;color:#91a4bc;font-size:11px;line-height:1.6}
+  .leaflet-control-layers,.leaflet-bar a{border:1px solid #34465d!important;background:#102036!important;color:#e8f0fb!important}
+  .leaflet-control-attribution{background:#0d1a2bcc!important;color:#c1cedc!important}
+  @media(max-width:1200px){.workspace-heading{grid-template-columns:minmax(220px,1fr) 180px auto;gap:10px;padding:20px}.orbit-visual{transform:scale(.82)}}
+  @media(max-width:1100px){.main-grid{grid-template-columns:190px minmax(0,1fr)}.main-panel{padding:23px 20px}.topbar{padding:15px 20px}.status-row{gap:9px}.status-card{padding:15px 13px}}
+  @media(max-width:900px){.workspace-heading{grid-template-columns:minmax(0,1fr) 175px;gap:8px 12px;min-height:0;padding:20px 22px}.hero-copy{grid-column:1;grid-row:1}.orbit-visual{grid-column:2;grid-row:1;transform:scale(.76)}.workspace-actions{grid-column:1/-1;grid-row:2;flex-direction:row;align-items:center;justify-content:flex-start;padding-top:10px;border-top:1px solid #29415a}}
+  @media(max-width:760px){.topbar{align-items:flex-start;padding:14px 16px}.brand-mark{width:38px;height:38px}.brand h2{font-size:14px}.topbar-right{gap:6px}.pill{font-size:9px;padding:6px 8px}.main-grid{grid-template-columns:1fr}.sidebar{padding:10px 12px;border-right:none;border-bottom:1px solid rgba(145,164,188,.13)}.sidebar:before{display:none}.sidebar .tabs{flex-direction:row;overflow-x:auto;gap:6px}.tabs button{width:auto;min-width:max-content;padding:10px}.tabs button:before{display:none}.main-panel{padding:18px 13px 26px;gap:15px}.workspace-heading{grid-template-columns:minmax(0,1fr) 155px;gap:8px 5px;padding:18px}.workspace-heading h1{font-size:22px}.workspace-heading p{font-size:12px}.orbit-visual{transform:scale(.68)}.workspace-actions{grid-column:1/-1;grid-row:2;flex-wrap:wrap;justify-content:flex-start}.status-row{grid-template-columns:repeat(2,minmax(0,1fr))}.status-card{min-height:100px}.status-card strong{font-size:25px}.metric-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-card{padding:12px}.panel-title{align-items:flex-start;flex-direction:column;gap:4px}#map{height:55vh;min-height:320px}.box{height:30vh;min-height:220px}}
+  @media(max-width:520px){.workspace-heading{grid-template-columns:1fr;gap:4px}.hero-copy,.orbit-visual,.workspace-actions{grid-column:1;grid-row:auto}.orbit-visual{justify-self:center;margin:-2px 0 -7px;transform:scale(.74)}.workspace-actions{padding-top:10px}}
+  @media(prefers-reduced-motion:reduce){.orbit-ring,.orbit-satellite{animation:none}}
+  @media(max-width:420px){.brand h2{max-width:230px;font-size:12px}.topbar{gap:8px}.topbar-right{max-width:132px}.status-card{padding:13px 11px}.status-card strong{font-size:22px}}
+  :root{--bg:#05070d;--surface:#0b1220;--surface-raised:#101a2b;--line:#223146;--text:#edf4fb;--muted:#91a0b4;--cyan:#35d9ff;--green:#52e0a0;--amber:#ffb547;--red:#ff5263;--purple:#9275ff;--orange:#f29a58}
+  body{background:#05070d;color:#edf4fb}
+  body:before,body:after{content:"";position:fixed;inset:0;pointer-events:none}
+  body:before{z-index:0;opacity:.48;background-image:radial-gradient(1px 1px at 8% 17%,#dcecffb0 99%,transparent),radial-gradient(1px 1px at 24% 72%,#95c9ff99 99%,transparent),radial-gradient(1px 1px at 43% 34%,#ffffff88 99%,transparent),radial-gradient(1px 1px at 68% 12%,#a7c7ff99 99%,transparent),radial-gradient(1px 1px at 84% 61%,#ffffff88 99%,transparent),radial-gradient(1.5px 1.5px at 93% 28%,#a5eaff99 99%,transparent),radial-gradient(1px 1px at 57% 87%,#d7e9ff99 99%,transparent);background-size:410px 310px;animation:star-drift 110s linear infinite}
+  body:after{z-index:0;opacity:.34;background:radial-gradient(ellipse at 79% 4%,#46348224,transparent 37%),radial-gradient(ellipse at 15% 50%,#087e9820,transparent 36%);mask-image:linear-gradient(to bottom,#000,transparent 85%)}
+  @keyframes star-drift{to{transform:translate3d(-30px,18px,0)}}
+  .app-shell{position:relative;z-index:1;background:transparent}
+  .topbar{padding:13px 28px;border-color:#263346aa;background:rgba(5,8,15,.88);box-shadow:0 12px 35px #0005}
+  .brand-mark{position:relative;overflow:hidden;border:1px solid #54dcff77;border-radius:12px;background:linear-gradient(145deg,#102b42,#111b31);color:#78e6ff;box-shadow:inset 0 0 18px #35d9ff12,0 0 22px #35d9ff14}
+  .brand-mark:after{content:"";position:absolute;inset:5px;border:1px solid #35d9ff22;border-radius:8px}
+  .eyebrow,.workspace-heading .kicker{color:#7be6ff}
+  .brand h2{letter-spacing:.005em}
+  .pill.live{background:#10241f;color:#78e6b2;border-color:#315c4d}
+  .pill.meta{background:#101b2b;color:#9beaff;border-color:#31536a}
+  .main-grid{grid-template-columns:218px minmax(0,1fr)}
+  .sidebar{position:relative;background:rgba(7,12,21,.78);border-right-color:#263346a6}
+  .sidebar:before{content:"MISSION CONSOLE";color:#71839c}
+  .tabs button{border-radius:8px;color:#99a8bc}
+  .tabs button:before{width:8px;height:8px;border-color:#64758c;border-radius:2px}
+  .tabs button:hover{background:#111d2d;color:#e6f4ff}
+  .tabs button.on{background:linear-gradient(100deg,#123043aa,#101b2b);color:#eafaff;border-color:#315a71;box-shadow:inset 3px 0 #35d9ff,0 8px 20px #0003}
+  .tabs button.on:before{box-shadow:0 0 11px #35d9ff99}
+  .main-panel{max-width:1680px}
+  .workspace-heading{grid-template-columns:minmax(260px,1fr) 270px auto;min-height:228px;padding:24px 28px;border-color:#31516a;background:radial-gradient(ellipse at 61% 53%,#15314d99 0,transparent 34%),radial-gradient(ellipse at 83% 10%,#422c6924,transparent 38%),linear-gradient(118deg,#0b1524,#080e19 70%);box-shadow:0 22px 65px #0007,inset 0 1px #ffffff08}
+  .workspace-heading:before{opacity:.17;background-image:linear-gradient(#69d8ff12 1px,transparent 1px),linear-gradient(90deg,#69d8ff12 1px,transparent 1px);background-size:32px 32px}
+  .workspace-heading:after{content:"";position:absolute;inset:auto 0 0;height:1px;background:linear-gradient(90deg,transparent,#35d9ff88,#9275ff55,transparent);opacity:.7}
+  .workspace-heading h1{max-width:560px;font-size:clamp(27px,3vw,40px);letter-spacing:-.04em}
+  .workspace-heading p{color:#a7b5c8}
+  .orbit-visual{width:270px;height:220px;transform:none;filter:drop-shadow(0 0 28px #35d9ff1e)}
+  .orbit-visual:before{left:58px;right:58px;bottom:19px;height:28px;background:#159bd533;filter:blur(19px)}
+  .orbit-globe{left:87px;top:52px;width:124px;height:124px;border-color:#9cecffaa;background:radial-gradient(ellipse at 30% 26%,#b5f3ff 0,#56c5e1 6%,#187ba1 24%,#104361 54%,#081d33 78%,#040c18 100%);box-shadow:inset -18px -8px 26px #020711aa,inset 7px 5px 20px #9aeaff77,0 0 35px #35d9ff55,0 0 0 8px #35d9ff0b}
+  .orbit-globe:before{inset:-5%;opacity:.72;background:radial-gradient(ellipse at 25% 35%,#9ad2a6 0 8%,transparent 9%),radial-gradient(ellipse at 37% 48%,#55a884 0 11%,transparent 12%),radial-gradient(ellipse at 68% 29%,#8bcf9d 0 8%,transparent 9%),radial-gradient(ellipse at 63% 62%,#79c99d 0 12%,transparent 13%),radial-gradient(ellipse at 31% 73%,#4fa181 0 7%,transparent 8%);filter:blur(1px);animation:earth-turn 32s ease-in-out infinite alternate}
+  .orbit-globe:after{content:"";position:absolute;inset:-5px;border:1px solid #6be4ff77;border-radius:50%;box-shadow:0 0 20px #35d9ff33}
+  @keyframes earth-turn{to{transform:translateX(5px) scaleX(.97)}}
+  .orbit-ring{left:19px;top:40px;width:232px;height:147px;border-color:#62dfff8c;box-shadow:0 0 12px #35d9ff12}
+  .orbit-ring:after{inset:11px;border-color:#8ceaff30}
+  .orbit-ring.ring-two{left:39px;top:13px;width:192px;height:192px;border-color:#a990ff6b}
+  .orbit-ring.ring-three{left:48px;top:27px;width:172px;height:162px;border-color:#45d5bb55}
+  .orbit-satellite{position:absolute;z-index:5;top:35px;left:45px;display:block;width:40px;height:26px;border:0;border-radius:0;background:transparent;box-shadow:none;transform:none;animation:satellite-drift 8s ease-in-out infinite}
+  .satellite-body{position:absolute;z-index:2;left:15px;top:7px;width:11px;height:12px;border:1px solid #d5faff;background:linear-gradient(145deg,#effcff,#568ba5 72%);box-shadow:0 0 9px #35d9ff88;transform:rotate(24deg)}
+  .satellite-body:after{content:"";position:absolute;left:4px;top:4px;width:3px;height:3px;border-radius:50%;background:#ffcf74}
+  .satellite-panel{position:absolute;top:4px;width:11px;height:18px;border:1px solid #75d7ff99;background:repeating-linear-gradient(90deg,#153f64 0 3px,#37b5e3 3px 4px);box-shadow:0 0 8px #35d9ff55}
+  .satellite-panel.panel-left{left:0}
+  .satellite-panel.panel-right{right:0}
+  .orbit-satellite.sat-two{top:139px;left:211px;width:7px;height:7px;border:1px solid #d7cbff;background:#a78bfa;box-shadow:0 0 12px #a78bfa;animation:satellite-drift 9s ease-in-out infinite reverse}
+  .orbit-label{color:#9bc5d5;font-size:8px}
+  .orbit-label.label-top{top:5px}
+  .orbit-label.label-bottom{bottom:4px}
+  @keyframes satellite-drift{0%,100%{translate:0 0;rotate:-6deg}50%{translate:8px -6px;rotate:7deg}}
+  .astronaut{position:absolute;z-index:5;right:8px;bottom:24px;width:34px;height:48px;transform:rotate(-18deg);animation:astronaut-float 7s ease-in-out infinite;filter:drop-shadow(0 0 7px #dceaff33)}
+  .astronaut-helmet{position:absolute;left:9px;top:0;width:17px;height:17px;border:2px solid #e8f4ff;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffffff 0 5%,#8acfe2 10%,#294b68 65%,#0b1727 100%);box-shadow:inset -3px -2px 4px #0009,0 0 8px #91eaff55}
+  .astronaut-body{position:absolute;left:8px;top:16px;width:19px;height:23px;border:1px solid #dce9f7;border-radius:7px 7px 5px 5px;background:linear-gradient(120deg,#e7eef5,#647d92 55%,#263d55);transform:rotate(8deg)}
+  .astronaut-body:after{content:"";position:absolute;left:6px;top:6px;width:5px;height:5px;border-radius:50%;background:#ffb547;box-shadow:0 0 6px #ffb547}
+  .astronaut-arm,.astronaut-leg{position:absolute;z-index:-1;width:6px;border:1px solid #cfdeed;border-radius:5px;background:#748da2}
+  .astronaut-arm{height:16px;left:4px;top:18px;transform:rotate(35deg)}
+  .astronaut-leg{height:14px;left:12px;top:35px;transform:rotate(-22deg)}
+  @keyframes astronaut-float{0%,100%{translate:0 0;rotate:-3deg}50%{translate:2px -5px;rotate:3deg}}
+  .workspace-actions{gap:9px}
+  .playback-clock{font:11px/1.5 Consolas,"Courier New",monospace;color:#a6bad0}
+  .playback-button{border-color:#34765d;background:linear-gradient(135deg,#10271f,#123429);color:#a9f2cf}
+  .playback-button:hover{background:#194735;border-color:#52e0a0}
+  .status-row{gap:12px}
+  .status-card{min-height:120px;border-color:#2a384c;background:linear-gradient(145deg,rgba(13,23,38,.96),rgba(8,15,26,.96));box-shadow:0 12px 30px #0004,inset 0 1px #ffffff06}
+  .status-card:after{background:rgba(53,217,255,.055)}
+  .status-card label,.metric-summary label{font:700 10px/1.4 Consolas,"Courier New",monospace;letter-spacing:.11em;color:#9aaac0}
+  .status-card strong{font-family:Consolas,"Courier New",monospace;letter-spacing:-.04em}
+  .status-card.trust-card{border-color:#2b7080;background:radial-gradient(ellipse at 90% 15%,#35d9ff12,transparent 40%),linear-gradient(125deg,#0c2836,#0b1928 70%);box-shadow:inset 0 1px #47c9ef33,0 12px 32px #0005}
+  .status-card.trust-card label{color:#80e6ff}
+  .status-card.trust-card strong{color:#52e0a0}
+  .trust-meter{background:#1e3040}
+  #alertCount{color:var(--amber)}
+  #thresholdValue{color:#83e5fa}
+  .panel-card{border-color:#26364b;background:linear-gradient(145deg,rgba(11,19,32,.97),rgba(7,13,23,.97));box-shadow:0 18px 45px #0005,inset 0 1px #ffffff06}
+  .panel-title{padding-bottom:11px;border-bottom:1px solid #29374a}
+  .panel-title h3{font-size:14px;letter-spacing:.015em}
+  .panel-title span{font:10px/1.5 Consolas,"Courier New",monospace;color:#8f9fb4}
+  .note{border-color:#70562d;background:linear-gradient(90deg,#211c16,#15171a);color:#eacb8f}
+  .alerts .bad{background:linear-gradient(100deg,#2c1722,#19151f);border-color:#633348;color:#ffd2da}
+  .alerts .ok{background:#10221f;border-color:#2c624d;color:#a9f2cf}
+  #map{border-color:#34465d;box-shadow:inset 0 0 24px #0008}
+  .leaflet-tile-pane{filter:brightness(.78) saturate(.78) contrast(1.06)}
+  .leaflet-control-layers,.leaflet-bar a{border-color:#34465d!important;background:#0b1422!important;color:#e8f0fb!important}
+  .leaflet-bar a:hover{background:#14263a!important}
+  .leaflet-control-attribution{background:#080f1cdd!important;color:#becbd9!important}
+  .box{border-color:#29384b;background:#080f1b;box-shadow:inset 0 0 20px #0005}
+  .metric-summary article,.metric-block{border-color:#2a394d;background:linear-gradient(145deg,#0b1422,#080f1a)}
+  .metric-summary strong{color:#7fe8ff;font-family:Consolas,"Courier New",monospace}
+  .metric-block h4{font-size:12px;letter-spacing:.03em}
+  .metric-table th{color:#9eafc2}
+  .metric-table th,.metric-table td{border-bottom-color:#293649}
+  .metric-table tbody tr:hover{background:#35d9ff0b}
+  .metric-footnote{color:#9aa9bb}
+  @media(max-width:1200px){.workspace-heading{grid-template-columns:minmax(220px,1fr) 250px auto}.orbit-visual{transform:scale(.94)}}
+  @media(max-width:1100px){.workspace-heading{grid-template-columns:minmax(0,1fr) 230px;gap:12px;min-height:0}.hero-copy{grid-column:1;grid-row:1}.orbit-visual{grid-column:2;grid-row:1;transform:scale(.84)}.workspace-actions{grid-column:1/-1;grid-row:2;flex-direction:row;align-items:center;justify-content:flex-start;padding-top:12px;border-top:1px solid #29415a}}
+  @media(max-width:900px){.workspace-heading{grid-template-columns:minmax(0,1fr) 235px}.orbit-visual{transform:scale(.87)}}
+  @media(max-width:760px){.main-grid{grid-template-columns:minmax(0,1fr);min-width:0}.sidebar,.main-panel{min-width:0;width:100%}.sidebar .tabs{min-width:0;background:transparent}.sidebar{background:rgba(7,12,21,.94)}.tabs button.on{box-shadow:inset 0 -2px #35d9ff,0 5px 18px #0003}.workspace-heading{grid-template-columns:minmax(0,1fr) 205px}.orbit-visual{transform:scale(.76)}.workspace-actions{flex-wrap:wrap}}
+  @media(max-width:520px){.workspace-heading{grid-template-columns:minmax(0,1fr)}.orbit-visual{transform:scale(.86)}.workspace-actions{justify-content:center}}
+  @media(prefers-reduced-motion:reduce){body:before,.orbit-ring,.orbit-satellite,.orbit-globe:before,.astronaut{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">G</div>
+      <div>
+        <div class="eyebrow">GNSS Trust Monitor</div>
+        <h2>AI-Based GNSS Spoofing &amp; Jamming Detection</h2>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill live">DEMO MODE</span>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <aside class="sidebar">
+      <div class="tabs">
+        <button id="b1" class="on">Map</button>
+        <button id="b2">GPS vs IMU</button>
+        <button id="b3">Trust Score</button>
+        <button id="b5">Evaluation Metrics</button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <section class="workspace-heading">
+        <div class="hero-copy"><div class="kicker">Situational awareness</div><h1>GNSS monitoring overview</h1><p>Three KITTI drives · model-based trust scoring · simulated attack scenarios.</p></div>
+        <div class="orbit-visual" aria-hidden="true">
+          <span class="orbit-label label-top">ILLUSTRATIVE ORBIT · NOT LIVE</span>
+          <div class="orbit-ring"></div>
+          <div class="orbit-ring ring-two"></div>
+          <div class="orbit-ring ring-three"></div>
+          <div class="orbit-globe"></div>
+          <span class="orbit-satellite"><span class="satellite-body"></span><span class="satellite-panel panel-left"></span><span class="satellite-panel panel-right"></span></span>
+          <span class="orbit-satellite sat-two"></span>
+          <span class="astronaut"><span class="astronaut-helmet"></span><span class="astronaut-body"></span><span class="astronaut-arm"></span><span class="astronaut-leg"></span></span>
+          <span class="orbit-label label-bottom">POSITION · TRUST</span>
+        </div>
+        <div class="workspace-actions">
+          <span class="pill meta" id="datasetBadge">KITTI DEMO</span>
+          <span class="playback-clock" id="playbackClock">Waiting for readings</span>
+          <button class="playback-button" id="playbackToggle" type="button" disabled>Loading…</button>
+        </div>
+      </section>
+      <div class="status-row">
+        <div class="status-card trust-card"><label>Current trust score</label><div class="trust-readout"><strong id="trustScoreValue">--</strong><span class="unit">/ 100</span></div><div class="sub" id="trustState">Waiting for sample</div><div class="trust-meter"><span id="trustMeterFill"></span></div></div>
+        <div class="status-card"><label>Samples played</label><strong id="pointCount">0</strong><div class="sub">across all demo drives</div></div>
+        <div class="status-card"><label>Attack samples · 12s</label><strong id="alertCount">0</strong><div class="sub">simulated scenario</div></div>
+        <div class="status-card"><label>Threshold</label><strong id="thresholdValue">0</strong><div class="sub">trust <</div></div>
+      </div>
+
+      <div id="p1" class="panel on">
+        <div class="panel-card">
+          <div class="panel-title"><h3>Position integrity map</h3><span>Event markers identify simulated attack periods</span></div>
+          <div class="note">Attacks are <b>simulated</b>. Green = trusted, yellow = suspicious, red = spoofing alert, purple = jamming alert, orange = unclassified anomaly.</div>
+          <div id="alerts1" class="alerts"></div>
+          <div id="map"></div>
+        </div>
+      </div>
+
+      <div id="p2" class="panel">
+        <div class="panel-card">
+          <div class="panel-title"><h3>Sensor fusion</h3><span>GPS movement compared with inertial estimates</span></div>
+          <div class="note">Divergence can result from spoofing OR from IMU drift, sensor error, synchronization error or normal estimation uncertainty. It is one indicator, not proof of spoofing.</div>
+          <div class="box"><canvas id="c1"></canvas></div>
+          <div class="box"><canvas id="c2"></canvas></div>
+        </div>
+      </div>
+
+      <div id="p3" class="panel">
+        <div class="panel-card">
+          <div class="panel-title"><h3>Trust score timeline</h3><span>Confidence score and alert threshold</span></div>
+          <div class="note">Trust score 0-100 (100 = fully trusted). An alert is raised when it falls below the threshold line. Shaded truth = simulated attack periods.</div>
+          <div class="box" style="height:45vh"><canvas id="c3"></canvas></div>
+        </div>
+      </div>
+
+      <div id="p5" class="panel">
+        <div class="panel-card">
+          <div class="panel-title"><h3>Evaluation metrics</h3><span>Held-out test split · metrics from the latest training run</span></div>
+          <div class="note">Attack examples are simulated on KITTI data. These scores evaluate the simulated scenarios and should not be read as real-world jamming or spoofing performance.</div>
+          <div id="evaluationMetrics"><div class="alerts"><div class="ok">Loading evaluation results…</div></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+let charts = [], map, mapFeatures, mapHasFit = false, playbackTimer = null, playbackData = null, playbackIndex = 0, playbackMarker = null;
+const PLAYBACK_INTERVAL_MS = 100;
+const CHART_WINDOW = 120;
+const NAMES = ["", "Spoofing", "Jamming", "Unclassified anomaly"];
+function clearCharts(){
+  charts.forEach(c => c.destroy());
+  charts = [];
+}
+function renderLiveDemo(){
+  fetch(API + "/live_demo").then(r => r.json()).then(d => {
+    if (!d.lat || !d.lat.length) throw new Error("The API returned no demo data");
+    playbackData = d;
+    const opt = {
+      maintainAspectRatio: false, animation: false, color: "#b7c9d7",
+      plugins: {legend: {labels: {color: "#b7c9d7", usePointStyle: true, boxWidth: 8, font: {family: "Consolas, monospace", size: 10}}},
+        tooltip: {backgroundColor: "#0b1220", titleColor: "#f4f8fb", bodyColor: "#b7c9d7", borderColor: "rgba(53,217,255,.22)", borderWidth: 1}},
+      scales: {x: {ticks: {color: "#738aa0", maxTicksLimit: 10, font: {family: "Consolas, monospace", size: 9}}, grid: {color: "rgba(53,217,255,.055)"}},
+        y: {ticks: {color: "#738aa0", font: {family: "Consolas, monospace", size: 9}}, grid: {color: "rgba(53,217,255,.075)"}}}
+    };
+    const alerts = d.alert.reduce((a, b) => a + b, 0);
+  document.getElementById("playbackClock").textContent = `Ready · threshold ${d.thr}`;
+  if (d.drive_segments && d.drive_segments.length) {
+    document.getElementById("datasetBadge").textContent =
+      `${d.drive_segments.length} KITTI DRIVES · ${d.trust.length.toLocaleString()} SAMPLES`;
+  }
+  if (d.training_rows) {
+    document.querySelector(".status-card .sub").textContent = `${d.training_rows.toLocaleString()} training rows`;
+  }
+  updateSummary(d);
+  showAlerts("alerts1", d.type);
+    const colors = {1: "#ff5263", 2: "#9275ff", 3: "#ffb547"};
+    if (!map) {
+      map = L.map("map").setView([d.lat[0], d.lon[0]], 15);
+      const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"});
+      const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom: 19, attribution: "Tiles © Esri"});
+      sat.addTo(map);
+      L.control.layers({"Satellite": sat, "Street": street}).addTo(map);
+      const legend = L.control({position: "bottomright"});
+      legend.onAdd = () => {
+        const div = L.DomUtil.create("div");
+        div.style.cssText = "background:#0b1220;color:#f4f8fb;padding:9px 12px;border:1px solid rgba(53,217,255,.16);border-radius:6px;line-height:1.8;font:10px Consolas,monospace";
+        div.innerHTML = `<b>Map legend</b><br><span style="color:${colors[1]}">●</span> Spoofing &nbsp; <span style="color:${colors[2]}">●</span> Jamming<br><span style="color:${colors[3]}">●</span> Anomaly &nbsp; <span style="color:#22c55e">●</span> Trusted`;
+        return div;
+      };
+      legend.addTo(map);
+      mapFeatures = L.featureGroup().addTo(map);
+      playbackMarker = L.circleMarker([d.lat[0], d.lon[0]], {
+        radius: 7, color: "#05070d", weight: 2, fillColor: "#35d9ff", fillOpacity: 1
+      }).bindPopup("Current playback position").addTo(map);
+    } else {
+      mapFeatures.clearLayers();
+    }
+
+    const driveStarts = new Set((d.drive_segments || []).slice(1).map(segment => segment.start));
+    for (let i = 1; i < d.lat.length; i++) {
+      if (driveStarts.has(i)) continue;
+      const c = colors[d.type[i]] || (d.trust[i] < d.thr + 20 ? "#ffb547" : "#52e0a0");
+      L.polyline([[d.lat[i-1], d.lon[i-1]], [d.lat[i], d.lon[i]]], {
+        color: c, weight: d.type[i] > 0 ? 6 : 3, opacity: 1
+      }).addTo(mapFeatures);
+    }
+
+    // A stationary spoof/jamming position has no visible line length, so mark each event explicitly.
+    for (let start = 0; start < d.type.length;) {
+      const type = d.type[start];
+      let end = start;
+      while (end + 1 < d.type.length && d.type[end + 1] === type) end++;
+      if (type > 0) {
+        const point = Math.floor((start + end) / 2);
+        const marker = L.circleMarker([d.lat[point], d.lon[point]], {
+          radius: type === 2 ? 11 : 8, color: "#ffffff", weight: 3,
+          fillColor: colors[type] || colors[3], fillOpacity: 1
+        }).addTo(mapFeatures);
+        marker.bindPopup(`${NAMES[type]} event: points ${start}-${end}`);
+      }
+      start = end + 1;
+    }
+
+    if (playbackMarker) playbackMarker.setLatLng([d.lat[playbackIndex], d.lon[playbackIndex]]);
+    if (!mapHasFit) {
+      map.fitBounds(L.latLngBounds(d.lat.map((v, i) => [v, d.lon[i]])));
+      mapHasFit = true;
+    }
+
+    clearCharts();
+    const frame = playbackFrame(d, playbackIndex);
+    charts.push(new Chart("c1", {type: "line", data: {labels: frame.labels, datasets: [
+      {label: "GPS speed (m/s)", data: frame.gps, borderColor: "#35d9ff", pointRadius: 0, borderWidth: 2},
+      {label: "IMU speed (m/s)", data: frame.imu, borderColor: "#9275ff", pointRadius: 0, borderWidth: 2, borderDash: [8, 4]}]}, options: opt}));
+    charts.push(new Chart("c2", {type: "line", data: {labels: frame.labels, datasets: [
+      {label: "GPS-IMU residual (m)", data: frame.residual, borderColor: "#9275ff", pointRadius: 0, borderWidth: 2}]}, options: opt}));
+    charts.push(new Chart("c3", {type: "line", data: {labels: frame.labels, datasets: [
+      {label: "Trust score", data: frame.trust, borderColor: "#35d9ff", pointRadius: 0, borderWidth: 2},
+      {label: "Alert threshold", data: frame.threshold, borderColor: "#ff5263", borderDash: [6, 4], pointRadius: 0},
+      {label: "Simulated attack", data: frame.truth, borderColor: "rgba(255,181,71,.8)", backgroundColor: "rgba(255,181,71,.12)", fill: true, stepped: true, pointRadius: 0}]},
+      options: {...opt, scales: {...opt.scales, y: {min: 0, max: 100, ticks: {color: "#738aa0"}, grid: {color: "rgba(53,217,255,.075)"}}}}}));
+    playbackIndex = 0;
+    document.getElementById("playbackToggle").disabled = false;
+    document.getElementById("playbackToggle").textContent = "Pause playback";
+    playbackTimer = setInterval(advancePlayback, PLAYBACK_INTERVAL_MS);
+  }).catch(e => {
+    document.getElementById("playbackClock").textContent =
+      "API error: " + e.message + " (check http://127.0.0.1:8000/docs)";
+  });
+}
+function playbackFrame(d, end) {
+  const start = Math.max(0, end - CHART_WINDOW + 1);
+  const indices = Array.from({length: end - start + 1}, (_, offset) => start + offset);
+  return {
+    labels: indices.map(i => (i / 10).toFixed(1)),
+    gps: indices.map(i => d.gps_speed[i]),
+    imu: indices.map(i => d.imu_speed[i]),
+    residual: indices.map(i => d.residual[i]),
+    trust: indices.map(i => d.trust[i]),
+    threshold: indices.map(() => d.thr),
+    truth: indices.map(i => d.truth[i] * 100)
+  };
+}
+function advancePlayback() {
+  if (!playbackData) return;
+  playbackIndex = (playbackIndex + 1) % playbackData.trust.length;
+  const frame = playbackFrame(playbackData, playbackIndex);
+  charts[0].data.labels = frame.labels;
+  charts[0].data.datasets[0].data = frame.gps;
+  charts[0].data.datasets[1].data = frame.imu;
+  charts[1].data.labels = frame.labels;
+  charts[1].data.datasets[0].data = frame.residual;
+  charts[2].data.labels = frame.labels;
+  charts[2].data.datasets.forEach((dataset, i) => {
+    dataset.data = [frame.trust, frame.threshold, frame.truth][i];
+  });
+  charts.forEach(chart => chart.update("none"));
+  playbackMarker.setLatLng([playbackData.lat[playbackIndex], playbackData.lon[playbackIndex]]);
+  updateSummary(playbackData);
+  const alertStart = Math.max(0, playbackIndex - CHART_WINDOW + 1);
+  showAlerts("alerts1", playbackData.type.slice(alertStart, playbackIndex + 1), alertStart);
+  document.getElementById("playbackClock").textContent =
+    `Playback ${((playbackIndex / 10) % 60).toFixed(1)}s · 10 Hz`;
+}
+function showAlerts(id, type, offset = 0) {               // merge consecutive alert points into events
+  const ev = []; let cur = null;
+  for (let i = 0; i <= type.length; i++) {
+    const t = i < type.length ? type[i] : 0;
+    if (cur && t != cur.t) { ev.push({t: cur.t, a: cur.a + offset, b: i - 1 + offset}); cur = null; }
+    if (!cur && t > 0) cur = {t: t, a: i};
+  }
+  const el = document.getElementById(id);
+  if (!ev.length) { el.innerHTML = '<div class="ok">No alerts</div>'; return; }
+  const count = k => ev.filter(e => e.t == k).length;
+  el.innerHTML = '<div class="bad"><b>ALERT</b> - spoofing events: ' + count(1) + ' | jamming events: ' + count(2) +
+    ' | unclassified: ' + count(3) + '<br>' + ev.slice(0, 8).map(e => NAMES[e.t] + ": points " + e.a + "-" + e.b).join("<br>") +
+    (ev.length > 8 ? "<br>... and " + (ev.length - 8) + " more" : "") + '</div>';
+}
+function show(n){
+  for (const i of [1, 2, 3, 5]) { document.getElementById("p"+i).classList.toggle("on", i==n); document.getElementById("b"+i).classList.toggle("on", i==n); }
+  if (n==1 && map) map.invalidateSize();
+  charts.forEach(c => c.resize());
+}
+document.getElementById("playbackToggle").onclick = () => {
+  const button = document.getElementById("playbackToggle");
+  if (playbackTimer) {
+    clearInterval(playbackTimer);
+    playbackTimer = null;
+    button.textContent = "Resume playback";
+  } else if (playbackData) {
+    playbackTimer = setInterval(advancePlayback, PLAYBACK_INTERVAL_MS);
+    button.textContent = "Pause playback";
+  }
+};
+b1.onclick = () => show(1); b2.onclick = () => show(2); b3.onclick = () => show(3); b5.onclick = () => show(5);
+
+function updateSummary(d){
+  const start = Math.max(0, playbackIndex - CHART_WINDOW + 1);
+  const alerts = d.alert.slice(start, playbackIndex + 1).reduce((a, b) => a + b, 0);
+  document.getElementById("pointCount").textContent = `${playbackIndex + 1} / ${d.trust.length}`;
+  document.getElementById("alertCount").textContent = alerts;
+  document.getElementById("thresholdValue").textContent = d.thr;
+  const score = d.trust[playbackIndex];
+  const scoreColor = score < d.thr ? "var(--red)" : "var(--cyan)";
+  document.getElementById("trustScoreValue").textContent = score.toFixed(1);
+  document.getElementById("trustScoreValue").style.color = scoreColor;
+  document.getElementById("trustState").textContent =
+    score < d.thr ? "Below threshold · alert" : "Within trusted range";
+  document.getElementById("trustMeterFill").style.width = `${Math.max(0, Math.min(100, score))}%`;
+  document.getElementById("trustMeterFill").style.backgroundColor = scoreColor;
+}
+
+renderLiveDemo();
+
+function formatPercent(value) {
+  return value == null || !Number.isFinite(value) ? "N/A" : `${(value * 100).toFixed(1)}%`;
+}
+fetch(API + "/evaluation").then(response => {
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.json();
+}).then(data => {
+  if (data.error) throw new Error(data.error);
+  const classes = ["normal", "spoofing", "jamming"];
+  const detectors = data.detectors.map(metric => `
+    <tr><td>${metric.model}</td><td>${formatPercent(metric.accuracy)}</td>
+    <td>${formatPercent(metric.precision)}</td><td>${formatPercent(metric.recall)}</td>
+    <td>${formatPercent(metric.f1)}</td><td>${formatPercent(metric.roc_auc)}</td>
+    <td>${formatPercent(metric.false_alarm_rate)}</td></tr>`).join("");
+  const classRows = classes.map(name => {
+    const metric = data.classes[name];
+    return `<tr><td>${name}</td><td>${formatPercent(metric.precision)}</td>
+      <td>${formatPercent(metric.recall)}</td><td>${formatPercent(metric.f1)}</td>
+      <td>${metric.support}</td></tr>`;
+  }).join("");
+  const delay = data.mean_detection_delay_seconds == null
+    ? "N/A" : `${data.mean_detection_delay_seconds.toFixed(3)} s`;
+  document.getElementById("evaluationMetrics").innerHTML = `
+    <div class="metric-summary">
+      <article><label>Training samples</label><strong>${data.training_rows}</strong><small>Used to fit models</small></article>
+      <article><label>Test samples</label><strong>${data.test_rows}</strong><small>Held out from fitting</small></article>
+      <article><label>Detection delay</label><strong>${delay}</strong><small>Mean over detected test events</small></article>
+      <article><label>Test attack events</label><strong>${data.attack_events_detected} / ${data.attack_events_total}</strong><small>At least one alert per event</small></article>
+    </div>
+    <div class="metric-block"><h4>Detector comparison</h4>
+      <table class="metric-table"><thead><tr><th>Detector</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC AUC</th><th>False alarm</th></tr></thead>
+      <tbody>${detectors}</tbody></table>
+    </div>
+    <div class="metric-block"><h4>Random Forest · three-class results</h4>
+      <table class="metric-table"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Test support</th></tr></thead>
+      <tbody>${classRows}</tbody></table>
+    </div>
+    <p class="metric-footnote">Chronological 60/20/20 train/validation/test split per drive. Alert threshold ${data.threshold}; trust weights (Isolation Forest / Random Forest / GPS–IMU residual): ${data.weights.map(value => value.toFixed(1)).join(" / ")}. A zero-support class has no test examples, so its score is not a meaningful performance estimate.</p>`;
+}).catch(error => {
+  document.getElementById("evaluationMetrics").innerHTML =
+    `<div class="alerts"><div class="bad">Evaluation metrics unavailable: ${error.message}. Rerun <code>python -m src.evaluate</code> and restart the API.</div></div>`;
+});
+
+</script>
+
+<!-- 3D hero scene (three.js) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  const old = document.querySelector(".orbit-visual");
+  if (!old || !window.THREE) return;            // fallback: keep the CSS version
+  const T = THREE;
+
+  /* ---------- host element (keeps .orbit-visual so grid rules still apply) ---------- */
+  const st = document.createElement("style");
+  st.textContent = `
+    .orbit-visual.hero3d{width:100%;max-width:290px;height:230px;transform:none!important;perspective:none;filter:none;cursor:grab;justify-self:center}
+    .orbit-visual.hero3d:before{display:none}
+    .hero3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+    .hero3d .orbit-label{pointer-events:none}`;
+  document.head.appendChild(st);
+  const host = document.createElement("div");
+  host.className = "orbit-visual hero3d";
+  host.setAttribute("aria-hidden", "true");
+  host.innerHTML = '<span class="orbit-label label-top">ILLUSTRATIVE ORBIT · NOT LIVE</span><span class="orbit-label label-bottom">POSITION · TRUST</span>';
+  old.replaceWith(host);
+
+  /* ---------- renderer / scene / camera ---------- */
+  const renderer = new T.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  host.prepend(renderer.domElement);
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(0, 0.2, 7.2);
+  function resize() {
+    const w = host.clientWidth || 270, h = host.clientHeight || 220;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(host); resize();
+
+  /* ---------- lights ---------- */
+  scene.add(new T.AmbientLight(0x6f8fb8, 0.55));
+  const sun = new T.DirectionalLight(0xfff1d6, 1.35); sun.position.set(4, 2.5, 5); scene.add(sun);
+  const rim = new T.PointLight(0x35d9ff, 1.2, 20); rim.position.set(-4, 1, -3); scene.add(rim);
+  const rim2 = new T.PointLight(0x9275ff, 0.8, 20); rim2.position.set(3, -3, -2); scene.add(rim2);
+
+  /* ---------- procedural Earth texture ---------- */
+  function earthTexture() {
+    const W = 1024, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const oc = g.createLinearGradient(0, 0, 0, H);
+    oc.addColorStop(0, "#0e3a66"); oc.addColorStop(.5, "#0f5c8f"); oc.addColorStop(1, "#0e3a66");
+    g.fillStyle = oc; g.fillRect(0, 0, W, H);
+    const lands = [[.2,.35,.09],[.27,.62,.06],[.5,.3,.07],[.53,.58,.07],[.67,.32,.1],[.8,.66,.05],[.12,.25,.05]];
+    lands.forEach(([x, y, r]) => {
+      for (let i = 0; i < 70; i++) {
+        const a = rnd() * 6.28, d = rnd() * r * W * 1.1, rr = (.25 + rnd() * .75) * r * W * .55;
+        const px = x * W + Math.cos(a) * d, py = y * H + Math.sin(a) * d * .6;
+        g.fillStyle = `hsl(${105 + rnd() * 40},${35 + rnd() * 20}%,${28 + rnd() * 18}%)`;
+        [-W, 0, W].forEach(o => { g.beginPath(); g.arc(px + o, py, rr, 0, 6.28); g.fill(); });
+      }
+    });
+    g.fillStyle = "#e9f6ff"; g.fillRect(0, 0, W, 16); g.fillRect(0, H - 18, W, 18);   // polar caps
+    const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+  function cloudTexture() {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+    const g = c.getContext("2d"); let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 160; i++) {
+      const x = rnd() * 512, y = rnd() * 256, r = 6 + rnd() * 20;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    return new T.CanvasTexture(c);
+  }
+
+  /* ---------- Earth + clouds + atmosphere ---------- */
+  const world = new T.Group(); world.position.set(-0.35, -0.05, 0); scene.add(world);
+  const earth = new T.Mesh(new T.SphereGeometry(1.25, 64, 64),
+    new T.MeshPhongMaterial({map: earthTexture(), shininess: 18, specular: 0x336688}));
+  world.add(earth);
+  const clouds = new T.Mesh(new T.SphereGeometry(1.275, 48, 48),
+    new T.MeshPhongMaterial({map: cloudTexture(), transparent: true, opacity: .7, depthWrite: false}));
+  world.add(clouds);
+  const atmo = new T.Mesh(new T.SphereGeometry(1.5, 48, 48), new T.ShaderMaterial({
+    transparent: true, side: T.BackSide, blending: T.AdditiveBlending, depthWrite: false,
+    vertexShader: "varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: "varying vec3 n;void main(){float i=pow(.72-dot(n,vec3(0,0,1.)),3.);gl_FragColor=vec4(.2,.85,1.,1.)*i*1.6;}"
+  }));
+  world.add(atmo);
+
+  /* ---------- orbits + satellites ---------- */
+  function ring(r, color, op) {
+    const p = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * 6.2832; p.push(new T.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+    return new T.Line(new T.BufferGeometry().setFromPoints(p), new T.LineBasicMaterial({color, transparent: true, opacity: op}));
+  }
+  function satellite(color) {
+    const g = new T.Group();
+    const body = new T.Mesh(new T.BoxGeometry(.16, .16, .22), new T.MeshStandardMaterial({color: 0xdfe9f2, metalness: .7, roughness: .3}));
+    const gold = new T.Mesh(new T.BoxGeometry(.17, .17, .05), new T.MeshStandardMaterial({color: 0xffc14d, metalness: .9, roughness: .25}));
+    gold.position.z = .13;
+    const pm = new T.MeshStandardMaterial({color: 0x1d5f95, metalness: .6, roughness: .35, emissive: color, emissiveIntensity: .25});
+    [-1, 1].forEach(sd => { const p = new T.Mesh(new T.BoxGeometry(.36, .015, .16), pm); p.position.x = sd * .3; g.add(p); });
+    const dish = new T.Mesh(new T.ConeGeometry(.07, .06, 16, 1, true), new T.MeshStandardMaterial({color: 0xffffff, side: T.DoubleSide}));
+    dish.rotation.x = -Math.PI / 2; dish.position.z = -.16;
+    g.add(body, gold, dish);
+    g.scale.setScalar(.85); return g;
+  }
+  const orbits = [
+    {r: 1.95, tilt: [1.15, 0, .35], speed: .5, color: 0x35d9ff, phase: 0},
+    {r: 2.25, tilt: [.55, 0, -.9], speed: -.33, color: 0xa78bfa, phase: 2.2}
+  ].map(o => {
+    const grp = new T.Group(); grp.rotation.set(...o.tilt); world.add(grp);
+    grp.add(ring(o.r, o.color, .45));
+    const sat = satellite(o.color); grp.add(sat);
+    const beam = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
+      new T.LineBasicMaterial({color: o.color, transparent: true, opacity: .5}));
+    scene.add(beam);
+    return {...o, grp, sat, beam};
+  });
+
+  /* ---------- 3D astronaut ---------- */
+  const suit = new T.MeshStandardMaterial({color: 0xf1f5f9, roughness: .55, metalness: .05});
+  const grey = new T.MeshStandardMaterial({color: 0x8da2b6, roughness: .5, metalness: .3});
+  const visorM = new T.MeshStandardMaterial({color: 0x0b2540, metalness: .95, roughness: .08, emissive: 0x0a3a5c, emissiveIntensity: .6});
+  const astro = new T.Group();
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); astro.add(m); return m; };
+  add(new T.CylinderGeometry(.27, .3, .5, 20), suit, 0, 0, 0);                         // torso
+  add(new T.SphereGeometry(.28, 24, 16), suit, 0, .27, 0).scale.set(1, .35, .85);        // shoulders
+  add(new T.SphereGeometry(.3, 32, 24), suit, 0, .62, 0);                                // helmet
+  const visor = add(new T.SphereGeometry(.23, 32, 24), visorM, 0, .62, .1); visor.scale.set(1.05, .85, .75);
+  add(new T.TorusGeometry(.27, .03, 10, 28), grey, 0, .38, 0, Math.PI / 2);              // neck ring
+  add(new T.BoxGeometry(.4, .5, .2), grey, 0, .02, -.3);                                 // life-support pack
+  add(new T.BoxGeometry(.16, .1, .03), new T.MeshBasicMaterial({color: 0x52e0a0}), 0, .08, .3);   // chest display
+  add(new T.SphereGeometry(.035, 12, 12), new T.MeshBasicMaterial({color: 0xffb547}), .1, -.06, .3);
+  add(new T.CylinderGeometry(.075, .085, .42, 12), suit, .42, .12, .1, .2, -.85);        // arms
+  add(new T.CylinderGeometry(.075, .085, .42, 12), suit, -.42, .02, .1, -.3, .85);
+  add(new T.SphereGeometry(.095, 14, 14), grey, .6, .3, .12);                            // gloves
+  add(new T.SphereGeometry(.095, 14, 14), grey, -.6, -.1, .12);
+  add(new T.CylinderGeometry(.09, .1, .5, 12), suit, .14, -.52, .08, -.55, .12);        // legs
+  add(new T.CylinderGeometry(.09, .1, .5, 12), suit, -.14, -.5, 0, .35, -.1);
+  add(new T.BoxGeometry(.16, .12, .24), grey, .17, -.77, .27);                           // boots
+  add(new T.BoxGeometry(.16, .12, .24), grey, -.14, -.72, -.1);
+  astro.scale.setScalar(.62);
+  const astroPivot = new T.Group(); astroPivot.position.set(1.55, -.55, 1.4); astroPivot.add(astro); scene.add(astroPivot);
+
+  // tether from the astronaut's pack toward the planet
+  const tetherPts = () => [0, 1, 2, 3, 4].map(i => new T.Vector3());
+  const tether = new T.Line(new T.BufferGeometry().setFromPoints(tetherPts()),
+    new T.LineBasicMaterial({color: 0xcfe9ff, transparent: true, opacity: .45}));
+  scene.add(tether);
+
+  /* ---------- stars ---------- */
+  const sp = []; for (let i = 0; i < 160; i++) sp.push((Math.random() - .5) * 18, (Math.random() - .5) * 11, -4 - Math.random() * 5);
+  const sg = new T.BufferGeometry(); sg.setAttribute("position", new T.Float32BufferAttribute(sp, 3));
+  scene.add(new T.Points(sg, new T.PointsMaterial({color: 0xcfe6ff, size: .04, transparent: true, opacity: .8})));
+
+  /* ---------- interaction: gentle parallax / drag-spin ---------- */
+  let tx = 0, ty = 0, drag = false, lastX = 0, spin = 0;
+  host.addEventListener("pointermove", e => {
+    const r = host.getBoundingClientRect();
+    tx = ((e.clientX - r.left) / r.width - .5) * .5; ty = ((e.clientY - r.top) / r.height - .5) * .3;
+    if (drag) { spin += (e.clientX - lastX) * .01; lastX = e.clientX; }
+  });
+  host.addEventListener("pointerdown", e => { drag = true; lastX = e.clientX; host.style.cursor = "grabbing"; });
+  addEventListener("pointerup", () => { drag = false; host.style.cursor = "grab"; });
+  host.addEventListener("pointerleave", () => { tx = ty = 0; });
+
+  /* ---------- animate ---------- */
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clock = new T.Clock(), v = new T.Vector3();
+  function frame() {
+    const t = clock.getElapsedTime();
+    earth.rotation.y = t * .12 + spin; clouds.rotation.y = t * .16 + spin;
+    orbits.forEach(o => {
+      const a = o.phase + t * o.speed;
+      o.sat.position.set(Math.cos(a) * o.r, 0, Math.sin(a) * o.r);
+      o.sat.lookAt(o.grp.localToWorld(new T.Vector3(0, 0, 0)));
+      o.sat.getWorldPosition(v);
+      const p = o.beam.geometry.attributes.position;
+      p.setXYZ(0, v.x, v.y, v.z); p.setXYZ(1, world.position.x, world.position.y, world.position.z); p.needsUpdate = true;
+      o.beam.material.opacity = .18 + .22 * (Math.sin(t * 3 + o.phase) * .5 + .5);
+    });
+    // astronaut drifts, tumbles slowly
+    astroPivot.position.y = -.55 + Math.sin(t * .9) * .12;
+    astroPivot.position.x = 1.55 + Math.sin(t * .5) * .06;
+    astro.rotation.set(Math.sin(t * .6) * .25 + .1, t * .35, Math.cos(t * .7) * .3 - .2);
+    const tp = tether.geometry.attributes.position;
+    for (let i = 0; i < 5; i++) {
+      const k = i / 4;
+      tp.setXYZ(i, astroPivot.position.x * (1 - k) + world.position.x * k,
+        astroPivot.position.y * (1 - k) + world.position.y * k + Math.sin(k * Math.PI) * -.35 + Math.sin(t + k * 4) * .03,
+        astroPivot.position.z * (1 - k) + world.position.z * k + 1.2 * (1 - k) * k * 0);
+    }
+    tp.needsUpdate = true;
+    world.rotation.y += (tx - world.rotation.y) * .05; world.rotation.x += (ty - world.rotation.x) * .05;
+    renderer.render(scene, camera);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  frame();
+})();
+</script>
+
+</body>
+</html>
