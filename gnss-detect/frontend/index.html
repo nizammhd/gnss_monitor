@@ -304,7 +304,7 @@
 </div>
 
 <script>
-const API = "http://127.0.0.1:8000";
+const API = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : window.location.origin;
 let charts = [], map, mapFeatures, mapHasFit = false, playbackTimer = null, playbackData = null, playbackIndex = 0, playbackMarker = null;
 const PLAYBACK_INTERVAL_MS = 100;
 const CHART_WINDOW = 120;

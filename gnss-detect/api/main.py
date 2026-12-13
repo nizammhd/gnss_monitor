@@ -4,6 +4,7 @@ from pathlib import Path
 import joblib, numpy as np, pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from src.data import discover_kitti_dirs, load
 from src.attacks import inject
@@ -63,7 +64,30 @@ def _demo_dataset_dirs():
 def _live_kitti_demo():
     frames, feature_frames, segments = [], [], []
     offset = 0
-    for dataset in _demo_dataset_dirs():
+    dataset_dirs = _demo_dataset_dirs()
+    if not dataset_dirs:
+        df = load().copy().reset_index(drop=True)
+        n = len(df)
+        df["label"] = 0
+        df["attack"] = 0
+        s1, e1 = max(10, n // 5), max(20, n // 3)
+        s2, e2 = max(n // 2, n // 2 + 10), min(n - 10, n * 3 // 4)
+        df.loc[s1:e1, "label"] = 1
+        df.loc[s1:e1, "attack"] = 1
+        df.loc[s2:e2, "label"] = 1
+        df.loc[s2:e2, "attack"] = 2
+        df.loc[s1:e1, "lat"] += 0.0015
+        df.loc[s1:e1, "lon"] += 0.0015
+        df.loc[s2:e2, "lat"] = df.loc[s2:e2, "lat"].iloc[0]
+        df.loc[s2:e2, "lon"] = df.loc[s2:e2, "lon"].iloc[0]
+        df.loc[s2:e2, "numsats"] = 2.0
+        df.loc[s2:e2, "pos_accuracy"] = df.loc[s2:e2, "pos_accuracy"] * 10
+        frames.append(df)
+        feature_frames.append(make_features(df))
+        segments.append({"name": "Synthetic fallback", "start": 0, "end": n})
+        dataset_dirs = []
+
+    for dataset in dataset_dirs:
         df = load(dataset).copy().reset_index(drop=True)
         n = len(df)
         if n < 20:
@@ -120,4 +144,8 @@ def demo():
 @app.get("/live_demo")
 def live_demo():
     return demo()
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(PROJECT_ROOT / "frontend" / "index.html")
 
